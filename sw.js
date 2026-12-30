@@ -1,4 +1,4 @@
-const CACHE_NAME = "outdoor-bake-v0.3.0";
+const CACHE_NAME = "outdoor-bake-v0.3.1";
 const APP_SHELL = new Set(["", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"]);
 function scopeBase() { return new URL(self.registration.scope); }
 function appShellKey(requestUrl) {

@@ -12,43 +12,21 @@
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0;
-    min-height: 100%;
-    background: #0a0e14;
-    color: #eef2f7;
+    margin: 0; min-height: 100%; background: #0a0e14; color: #eef2f7;
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   #gate-root {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background:
-      radial-gradient(640px 420px at 50% 18%, rgba(56, 139, 253, 0.14), transparent 70%),
-      #0a0e14;
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
+    background: radial-gradient(640px 420px at 50% 18%, rgba(56, 139, 253, 0.14), transparent 70%), #0a0e14;
   }
   #gate-card {
-    width: min(100%, 360px);
-    padding: 28px 24px 24px;
-    border-radius: 18px;
-    background: rgba(18, 24, 34, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
-    backdrop-filter: blur(18px);
+    width: min(100%, 360px); padding: 28px 24px 24px; border-radius: 18px;
+    background: rgba(18, 24, 34, 0.78); border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52); backdrop-filter: blur(18px);
   }
   #gate-icon {
-    width: 42px;
-    height: 42px;
-    margin: 0 auto 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #d7e0ea;
+    width: 42px; height: 42px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center;
+    border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: #d7e0ea;
   }
   #gate-title { margin: 0 0 6px; font-size: 20px; font-weight: 700; text-align: center; }
   #gate-sub { margin: 0 0 20px; font-size: 13px; line-height: 1.4; color: #93a1b5; text-align: center; }
@@ -107,7 +85,7 @@
   const apiBase = (() => {
     if (isLocal) {
       const ov = new URLSearchParams(location.search).get("unlock_url");
-      if (ov) return ov.replace(//+$/, "");
+      if (ov) return ov.replace(/\/+$/, "");
     }
     return DEFAULT_API;
   })();
@@ -141,7 +119,7 @@
     return out;
   }
   function normRel(rawPath) {
-    let p = rawPath.replace(/^.//, "").replace(/^/+/, "");
+    const p = rawPath.replace(/^\.\//, "").replace(/^\/+/, "");
     const parts = [];
     for (const seg of p.split("/")) {
       if (!seg || seg === ".") continue;
@@ -210,8 +188,8 @@
         const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
         let src = await decryptText(rel);
         const deps = new Set();
-        const staticRe = /(?:import|export)s+(?:[^;"']*?s+froms+)?(["'])(..?/[^"']+)\1/g;
-        const dynRe = /imports*(s*(["'])(..?/[^"']+)\1s*)/g;
+        const staticRe = /\b(?:import|export)\s+(?:[^;"']*?\s+from\s+)?(["'])(\.\.?\/[^"']+)\1/g;
+        const dynRe = /\bimport\s*\(\s*(["'])(\.\.?\/[^"']+)\1\s*\)/g;
         for (const re of [staticRe, dynRe]) {
           let m;
           while ((m = re.exec(src)) !== null) {
@@ -222,15 +200,15 @@
         const resolved = new Map();
         for (const spec of deps) resolved.set(spec, await compileModule(resolveFromDir(dir, spec)));
         src = src.replace(
-          /((?:import|export)s+(?:[^;"']*?s+froms+)?)(["'])(..?/[^"']+)\2/g,
+          /\b((?:import|export)\s+(?:[^;"']*?\s+from\s+)?)(["'])(\.\.?\/[^"']+)\2/g,
           (all, head, q, spec) => (resolved.has(spec) ? head + q + resolved.get(spec) + q : all),
         );
         src = src.replace(
-          /(imports*(s*)(["'])(..?/[^"']+)\2(s*))/g,
+          /\b(import\s*\(\s*)(["'])(\.\.?\/[^"']+)\2(\s*\))/g,
           (all, head, q, spec, tail) => (resolved.has(spec) ? head + q + resolved.get(spec) + q + tail : all),
         );
         src = src.replace(
-          /news+URL(s*(["'])([^"':]+)\1s*,s*import.meta.urls*)/g,
+          /new\s+URL\(\s*(["'])([^"':]+)\1\s*,\s*import\.meta\.url\s*\)/g,
           (_all, _q, spec) => "new URL(" + JSON.stringify(new URL(resolveFromDir(dir, spec), baseUrl).href) + ")",
         );
         return makeBlob(new TextEncoder().encode(src), "text/javascript; charset=utf-8");
@@ -275,7 +253,7 @@
 
     for (const s of scripts) {
       let code = s.text;
-      const dynRe = /imports*(s*(["'])(..?/[^"']+)\1s*)/g;
+      const dynRe = /\bimport\s*\(\s*(["'])(\.\.?\/[^"']+)\1\s*\)/g;
       const reps = new Map();
       let m;
       while ((m = dynRe.exec(code)) !== null) {
@@ -345,6 +323,6 @@
       submitEl.disabled = false;
     }
   });
-</script>
+<\/script>
 </body>
 </html>

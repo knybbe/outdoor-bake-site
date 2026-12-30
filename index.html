@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>Access</title>
+<link rel="icon" href="./icon.svg">
+<style id="gate-style">
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: #0a0e14;
+    color: #eef2f7;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  #gate-root {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background:
+      radial-gradient(640px 420px at 50% 18%, rgba(56, 139, 253, 0.14), transparent 70%),
+      #0a0e14;
+  }
+  #gate-card {
+    width: min(100%, 360px);
+    padding: 28px 24px 24px;
+    border-radius: 18px;
+    background: rgba(18, 24, 34, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
+    backdrop-filter: blur(18px);
+  }
+  #gate-icon {
+    width: 42px;
+    height: 42px;
+    margin: 0 auto 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #d7e0ea;
+  }
+  #gate-title { margin: 0 0 6px; font-size: 20px; font-weight: 700; text-align: center; }
+  #gate-sub { margin: 0 0 20px; font-size: 13px; line-height: 1.4; color: #93a1b5; text-align: center; }
+  #gate-form { display: flex; flex-direction: column; gap: 12px; }
+  .gate-field { display: flex; flex-direction: column; gap: 5px; }
+  .gate-field label { font-size: 11.5px; font-weight: 600; color: #b4c0d0; }
+  .gate-field input {
+    width: 100%; height: 42px; padding: 0 12px; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(10, 14, 20, 0.72);
+    color: #eef2f7; font-size: 14px; outline: none;
+  }
+  .gate-field input:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28); }
+  .gate-remember { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #b4c0d0; cursor: pointer; }
+  .gate-remember input { width: 16px; height: 16px; margin: 0; accent-color: #3b82f6; }
+  #gate-submit {
+    margin-top: 4px; height: 42px; border: 0; border-radius: 10px;
+    background: #2563eb; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  #gate-submit:hover:not(:disabled) { background: #1d4ed8; }
+  #gate-submit:disabled { opacity: 0.65; cursor: wait; }
+  #gate-error { margin: 2px 0 0; min-height: 18px; font-size: 12.5px; color: #fca5a5; text-align: center; }
+</style>
+</head>
+<body>
+<main id="gate-root">
+  <section id="gate-card" aria-labelledby="gate-title">
+    <div id="gate-icon" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+      </svg>
+    </div>
+    <h1 id="gate-title">Private Access</h1>
+    <p id="gate-sub">Enter your email and personal access code.</p>
+    <form id="gate-form">
+      <div class="gate-field">
+        <label for="gate-email">Email</label>
+        <input id="gate-email" name="email" type="email" autocomplete="email" required>
+      </div>
+      <div class="gate-field">
+        <label for="gate-code">Personal code</label>
+        <input id="gate-code" name="code" type="password" autocomplete="current-password" required>
+      </div>
+      <label class="gate-remember">
+        <input id="gate-remember" type="checkbox" checked>
+        <span>Remember on this device</span>
+      </label>
+      <button id="gate-submit" type="submit">Unlock</button>
+      <p id="gate-error" role="alert"></p>
+    </form>
+  </section>
+</main>
+<script type="module">
+  const STORE_KEY = "ob:gate:v1";
+  const DEFAULT_API = "https://outdoor-bake-edge.knybbe.workers.dev";
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const apiBase = (() => {
+    if (isLocal) {
+      const ov = new URLSearchParams(location.search).get("unlock_url");
+      if (ov) return ov.replace(//+$/, "");
+    }
+    return DEFAULT_API;
+  })();
+
+  const rootEl = document.getElementById("gate-root");
+  const styleEl = document.getElementById("gate-style");
+  const formEl = document.getElementById("gate-form");
+  const emailEl = document.getElementById("gate-email");
+  const codeEl = document.getElementById("gate-code");
+  const rememberEl = document.getElementById("gate-remember");
+  const submitEl = document.getElementById("gate-submit");
+  const errorEl = document.getElementById("gate-error");
+
+  const origFetch = window.fetch.bind(window);
+  const baseUrl = new URL("./", location.href);
+  const basePath = baseUrl.pathname;
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register(new URL("sw.js", baseUrl).href, {
+      scope: basePath,
+      updateViaCache: "none",
+    }).catch(() => {});
+  }
+  const createdBlobs = [];
+  let booted = false;
+
+  function setError(msg) { if (errorEl) errorEl.textContent = msg || ""; }
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function normRel(rawPath) {
+    let p = rawPath.replace(/^.//, "").replace(/^/+/, "");
+    const parts = [];
+    for (const seg of p.split("/")) {
+      if (!seg || seg === ".") continue;
+      if (seg === "..") parts.pop();
+      else parts.push(seg);
+    }
+    return parts.join("/") || "index.html";
+  }
+  function matchKey(inputUrl, index) {
+    try {
+      const u = new URL(inputUrl, location.href);
+      if (u.origin !== baseUrl.origin) return null;
+      if (!u.pathname.startsWith(basePath)) return null;
+      const rel = normRel(decodeURIComponent(u.pathname.slice(basePath.length)));
+      return Object.prototype.hasOwnProperty.call(index, rel) ? rel : null;
+    } catch { return null; }
+  }
+  function resolveFromDir(dirRel, spec) {
+    return normRel(dirRel ? dirRel + "/" + spec : spec);
+  }
+  async function importKey(b64) {
+    const raw = b64ToBytes(b64);
+    if (raw.length !== 32) throw new Error("Invalid key");
+    return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]);
+  }
+  async function openEnvelope(cryptoKey, buf) {
+    const bytes = new Uint8Array(buf);
+    if (bytes.length < 28) throw new Error("Corrupted payload");
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, cryptoKey, bytes.slice(12));
+    return new Uint8Array(plain);
+  }
+  function makeBlob(bytes, type) {
+    const u = URL.createObjectURL(new Blob([bytes], { type }));
+    createdBlobs.push(u);
+    return u;
+  }
+
+  async function bootApp(session) {
+    if (booted) return;
+    if (!session?.bundleKey || !session?.tileKey) throw new Error("Incomplete session");
+    const cryptoKey = await importKey(session.bundleKey);
+    const mRes = await origFetch(new URL("manifest.enc", baseUrl).href, { cache: "no-store" });
+    if (!mRes.ok) throw new Error("Manifest unavailable");
+    const manifestBytes = await openEnvelope(cryptoKey, await mRes.arrayBuffer());
+    const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+
+    const fileCache = new Map();
+    const decryptFile = (rel) => {
+      if (!fileCache.has(rel)) {
+        const entry = manifest[rel];
+        if (!entry) return Promise.reject(new Error("Missing entry"));
+        const p = origFetch(new URL(entry.f, baseUrl).href)
+          .then((r) => { if (!r.ok) throw new Error("Asset fetch failed"); return r.arrayBuffer(); })
+          .then((ab) => openEnvelope(cryptoKey, ab))
+          .catch((err) => { fileCache.delete(rel); throw err; });
+        fileCache.set(rel, p);
+      }
+      return fileCache.get(rel);
+    };
+    const decryptText = async (rel) => new TextDecoder().decode(await decryptFile(rel));
+
+    const moduleBlobCache = new Map();
+    const compileModule = async (rel) => {
+      if (moduleBlobCache.has(rel)) return moduleBlobCache.get(rel);
+      const pending = (async () => {
+        const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        let src = await decryptText(rel);
+        const deps = new Set();
+        const staticRe = /(?:import|export)s+(?:[^;"']*?s+froms+)?(["'])(..?/[^"']+)\1/g;
+        const dynRe = /imports*(s*(["'])(..?/[^"']+)\1s*)/g;
+        for (const re of [staticRe, dynRe]) {
+          let m;
+          while ((m = re.exec(src)) !== null) {
+            const target = resolveFromDir(dir, m[2]);
+            if (Object.prototype.hasOwnProperty.call(manifest, target)) deps.add(m[2]);
+          }
+        }
+        const resolved = new Map();
+        for (const spec of deps) resolved.set(spec, await compileModule(resolveFromDir(dir, spec)));
+        src = src.replace(
+          /((?:import|export)s+(?:[^;"']*?s+froms+)?)(["'])(..?/[^"']+)\2/g,
+          (all, head, q, spec) => (resolved.has(spec) ? head + q + resolved.get(spec) + q : all),
+        );
+        src = src.replace(
+          /(imports*(s*)(["'])(..?/[^"']+)\2(s*))/g,
+          (all, head, q, spec, tail) => (resolved.has(spec) ? head + q + resolved.get(spec) + q + tail : all),
+        );
+        src = src.replace(
+          /news+URL(s*(["'])([^"':]+)\1s*,s*import.meta.urls*)/g,
+          (_all, _q, spec) => "new URL(" + JSON.stringify(new URL(resolveFromDir(dir, spec), baseUrl).href) + ")",
+        );
+        return makeBlob(new TextEncoder().encode(src), "text/javascript; charset=utf-8");
+      })();
+      moduleBlobCache.set(rel, pending);
+      return pending;
+    };
+
+    window.fetch = async (input, init) => {
+      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url || "";
+      if (rawUrl && !rawUrl.startsWith("blob:") && !rawUrl.startsWith("data:")) {
+        const key = matchKey(rawUrl, manifest);
+        if (key) {
+          const bytes = await decryptFile(key);
+          return new Response(bytes, { status: 200, headers: { "Content-Type": manifest[key].t } });
+        }
+      }
+      return origFetch(input, init);
+    };
+
+    window.__outdoorTileKey = session.tileKey;
+    const html = await decryptText("index.html");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    if (doc.title) document.title = doc.title;
+
+    for (const node of doc.head.querySelectorAll("style")) {
+      const el = document.createElement("style");
+      el.textContent = node.textContent;
+      document.head.appendChild(el);
+    }
+
+    const scripts = [];
+    for (const s of doc.body.querySelectorAll("script")) {
+      scripts.push({ type: s.type || "", text: s.textContent || "" });
+      s.remove();
+    }
+
+    booted = true;
+    styleEl?.remove();
+    rootEl?.remove();
+    document.body.innerHTML = doc.body.innerHTML;
+
+    for (const s of scripts) {
+      let code = s.text;
+      const dynRe = /imports*(s*(["'])(..?/[^"']+)\1s*)/g;
+      const reps = new Map();
+      let m;
+      while ((m = dynRe.exec(code)) !== null) {
+        const target = normRel(m[2]);
+        if (Object.prototype.hasOwnProperty.call(manifest, target)) {
+          reps.set(m[2], await compileModule(target));
+        }
+      }
+      code = code.replace(dynRe, (all, q, spec) => (reps.has(spec) ? "import(" + q + reps.get(spec) + q + ")" : all));
+      const el = document.createElement("script");
+      if (s.type) el.type = s.type;
+      el.textContent = code;
+      document.body.appendChild(el);
+    }
+  }
+
+  function loadStored() {
+    for (const store of [sessionStorage, localStorage]) {
+      try {
+        const raw = store.getItem(STORE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.bundleKey && parsed?.tileKey) return parsed;
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  function clearStored() {
+    try { sessionStorage.removeItem(STORE_KEY); } catch {}
+    try { localStorage.removeItem(STORE_KEY); } catch {}
+  }
+
+  const saved = loadStored();
+  if (saved) {
+    submitEl.disabled = true;
+    bootApp(saved).catch(() => {
+      clearStored();
+      submitEl.disabled = false;
+    });
+  }
+
+  formEl.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setError("");
+    submitEl.disabled = true;
+    try {
+      const res = await origFetch(apiBase + "/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailEl.value.trim(), code: codeEl.value.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.bundleKey || !data.tileKey) {
+        throw new Error(data.error || "Access denied");
+      }
+      const session = { bundleKey: data.bundleKey, tileKey: data.tileKey, label: data.label || "Member" };
+      try {
+        const payload = JSON.stringify(session);
+        sessionStorage.setItem(STORE_KEY, payload);
+        if (rememberEl.checked) localStorage.setItem(STORE_KEY, payload);
+      } catch {}
+      await bootApp(session);
+    } catch (err) {
+      setError(err?.message || "Access denied");
+      submitEl.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
